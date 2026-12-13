@@ -259,6 +259,38 @@ def test_choosing_the_dataset_is_kept(admin, registry):
     admin.put("/api/admin/registry-sync", json={"dataset_id": None, "schedule": "off"})
 
 
+def test_a_page_opened_mid_run_learns_its_job(admin, registry, monkeypatch):
+    """Leaving the settings page and coming back must not lose the run's progress: the
+    status names the running job so the page can follow it again."""
+    import threading
+
+    from app.routers import registry_sync as router
+
+    release = threading.Event()
+
+    def slow(dataset_id, progress, should_cancel):
+        progress("downloading")
+        release.wait(10)
+        raise registry_sync.SyncProblem("registry_sync_cancelled", "stopped by the test")
+
+    monkeypatch.setattr(registry_sync, "preview", slow)
+    admin.put("/api/admin/registry-sync", json={"dataset_id": registry, "schedule": "off"})
+    try:
+        job_id = admin.post("/api/admin/registry-sync/preview").json()["id"]
+        status = admin.get("/api/admin/registry-sync").json()
+        assert status["running"] is True and status["job_id"] == job_id
+    finally:
+        release.set()
+    for _ in range(100):
+        if not registry_sync.RUN_LOCK.locked():
+            break
+        threading.Event().wait(0.05)
+    status = admin.get("/api/admin/registry-sync").json()
+    assert status["running"] is False and status["job_id"] is None
+    assert router._running_job is None
+    admin.put("/api/admin/registry-sync", json={"dataset_id": None, "schedule": "off"})
+
+
 def test_applying_without_a_preview_is_refused(admin):
     registry_sync.discard_preview()
     r = admin.post("/api/admin/registry-sync/apply", json={"baseline": False})

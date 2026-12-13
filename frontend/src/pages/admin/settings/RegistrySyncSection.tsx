@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 
@@ -11,7 +11,7 @@ import {
   startRegistryPreview,
   type RegistryPreview,
 } from "../../../api/admin";
-import { apiErrorMessage, getJob, listDatasets } from "../../../api/client";
+import { apiErrorMessage, cancelJob, getJob, listDatasets } from "../../../api/client";
 import { useAuth } from "../../../auth/AuthContext";
 import { IconRefresh } from "../../../components/admin/AdminIcons";
 import {
@@ -49,6 +49,8 @@ export default function RegistrySyncSection() {
   const confirm = useConfirm();
   const [error, setError] = useState<string | null>(null);
   const [jobId, setJobId] = useState<string | null>(null);
+  // the last job seen to end: the status may still call it running for a moment
+  const ended = useRef<string | null>(null);
   const [baseline, setBaseline] = useState<boolean | null>(null);
   const n = (v: number) => v.toLocaleString(lang);
 
@@ -60,6 +62,13 @@ export default function RegistrySyncSection() {
   });
   const { data: datasets } = useQuery({ queryKey: ["datasets"], queryFn: listDatasets });
 
+  // A run outlives the page that started it: coming back mid-run, pick up its job again
+  // so the progress line goes on from where it is rather than starting over.
+  const runningJob = status.data?.running ? status.data.job_id : null;
+  useEffect(() => {
+    if (runningJob && !jobId && runningJob !== ended.current) setJobId(runningJob);
+  }, [runningJob, jobId]);
+
   const { data: job } = useQuery({
     queryKey: ["job", jobId],
     queryFn: () => getJob(jobId!),
@@ -70,6 +79,7 @@ export default function RegistrySyncSection() {
 
   useEffect(() => {
     if (!job || !TERMINAL.has(job.status)) return;
+    ended.current = job.id;
     setJobId(null);
     qc.invalidateQueries({ queryKey: ["registry-sync"] });
     if (job.status === "done") {
@@ -78,6 +88,8 @@ export default function RegistrySyncSection() {
         qc.invalidateQueries({ queryKey: ["data"] });
         qc.invalidateQueries({ queryKey: ["datasets"] });
       }
+    } else if (job.status === "cancelled") {
+      toast("success", t("registry.stopped"));
     } else if (job.status === "error") {
       setError(
         t(`errors.${job.error_message}`, {
@@ -112,6 +124,12 @@ export default function RegistrySyncSection() {
       setError(null);
       setJobId(j.id);
     },
+    onError,
+  });
+  // Only a preview can be stopped: it changes nothing. An apply rewrites the dataset and
+  // runs to the end once begun.
+  const stop = useMutation({
+    mutationFn: () => cancelJob(jobId!),
     onError,
   });
   const discard = useMutation({
@@ -217,7 +235,25 @@ export default function RegistrySyncSection() {
         description={t("registry.now_desc")}
         control={
           busy ? (
-            <Working label={progressLabel(job?.progress, t)} />
+            <>
+              <Working
+                label={
+                  job?.status === "cancelling"
+                    ? t("registry.stopping")
+                    : progressLabel(job?.progress, t)
+                }
+              />
+              {mayManage && job?.kind === "registry_preview" && job.status !== "cancelling" && (
+                <button
+                  type="button"
+                  className="set-btn secondary"
+                  disabled={stop.isPending}
+                  onClick={() => stop.mutate()}
+                >
+                  {t("registry.stop")}
+                </button>
+              )}
+            </>
           ) : (
             <button
               type="button"

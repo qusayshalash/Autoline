@@ -586,6 +586,8 @@ export interface RegistrySyncStatus {
   dataset_name: string | null;
   schedule: "off" | "daily";
   running: boolean;
+  /** the job of the run going now, so a page opened mid-run can follow its progress */
+  job_id?: string | null;
   preview: RegistryPreview | null;
   last_report: RegistryReport | null;
   source: { resource_id: string; page: string };

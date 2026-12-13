@@ -17,6 +17,10 @@ from app.services import registry_sync, row_identity
 
 router = APIRouter(prefix="/api/admin/registry-sync", tags=["registry-sync"])
 
+# The job of the run started from this router, while it runs. A page opened mid-run - or
+# reopened after leaving - follows the run's progress by it. The nightly run has no job.
+_running_job: str | None = None
+
 
 def _status() -> dict:
     dataset_id = admin_db.get_setting(registry_sync.DATASET_KEY)
@@ -26,6 +30,7 @@ def _status() -> dict:
         "dataset_name": (dataset or {}).get("original_filename"),
         "schedule": admin_db.get_setting(registry_sync.SCHEDULE_KEY, "off"),
         "running": registry_sync.RUN_LOCK.locked(),
+        "job_id": _running_job if registry_sync.RUN_LOCK.locked() else None,
         "preview": registry_sync.current_preview(),
         "last_report": admin_db.get_setting(registry_sync.LAST_REPORT_KEY),
         "source": {
@@ -76,6 +81,7 @@ def set_config(
 
 
 def _start(kind: str, dataset_id: str, work) -> JobOut:
+    global _running_job
     if not registry_sync.RUN_LOCK.acquire(blocking=False):
         raise ApiError(409, "registry_sync_busy", "A registry sync is already running")
     try:
@@ -83,8 +89,10 @@ def _start(kind: str, dataset_id: str, work) -> JobOut:
     except Exception:
         registry_sync.RUN_LOCK.release()
         raise
+    _running_job = job_id
 
     def run() -> None:
+        global _running_job
         try:
             catalog.update_job(job_id, status="running", progress="starting")
             result = work(lambda stage: catalog.update_job(job_id, progress=stage),
@@ -96,6 +104,7 @@ def _start(kind: str, dataset_id: str, work) -> JobOut:
         except Exception as exc:  # noqa: BLE001 - the job record is where failures surface
             catalog.update_job(job_id, status="error", error_message=str(exc))
         finally:
+            _running_job = None
             registry_sync.RUN_LOCK.release()
 
     submit(run)
