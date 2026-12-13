@@ -40,8 +40,9 @@ const ProfilePage = lazy(() => import("./pages/ProfilePage"));
 const RecordPage = lazy(() => import("./pages/RecordPage"));
 const StatisticsIndexPage = lazy(() => import("./pages/StatisticsIndexPage"));
 const StatisticsPage = lazy(() => import("./pages/StatisticsPage"));
-// The catalog is on hold: CatalogPage stays in the tree, the route shows ComingSoonPage.
+// Shown in place of a page whose switch in features.ts is off.
 const ComingSoonPage = lazy(() => import("./pages/ComingSoonPage"));
+const CatalogPage = lazy(() => import("./pages/CatalogPage"));
 
 /** The data workspace: its own sidebar and full-height content area. */
 function Workspace() {
@@ -86,7 +87,7 @@ function Workspace() {
             path="/datasets/:datasetId/record"
             element={
               <RequirePermission all={["datasets.view"]}>
-                {/* on hold with the catalog: see features.ts */}
+                {/* opened with the catalog: see features.ts */}
                 {RECORD_CARD_ENABLED ? <RecordPage /> : <ComingSoonPage />}
               </RequirePermission>
             }
@@ -147,7 +148,7 @@ export default function App() {
         element={
           <RequireAuth>
             <RequirePermission all={["datasets.view"]}>
-              <ComingSoonPage />
+              <CatalogPage />
             </RequirePermission>
           </RequireAuth>
         }

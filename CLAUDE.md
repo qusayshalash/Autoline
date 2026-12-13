@@ -11,9 +11,9 @@ The rules that matter most:
 - **Talk to the owner, Qusay, in Arabic** (Levantine), concise and structured, and offer
   options early rather than guessing.
 - **Commit, push or deploy only when asked.** Work has been pushed straight to `main`.
-- **Never commit the local unlocks** in `frontend/src/App.tsx` and
-  `frontend/src/features.ts` marked `LOCAL PREVIEW ONLY - do not commit`. The catalog and
-  the record card stay locked until the owner opens them - together.
+- **The catalog, the record card and the registry sync were opened by the owner on
+  2026-12-13.** Their switches stay in `frontend/src/features.ts`; don't close or open
+  a feature there without being asked.
 - **Never commit the fitment database** or any catalogue data; it lives in
   `<DATA_DIR>/reference/`.
 - **Never guess a filter part number.** A wrong filter damages an engine; what has no
